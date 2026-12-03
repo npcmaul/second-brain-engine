@@ -99,7 +99,8 @@ flowchart LR
 | **Read-Only Incremental Connectors (`sync_connectors.py`)** | Scans Git repos, clean `agentsview` sessions, and Zotero in-place with secret scrubbing, slug disambiguation, and `40-ops/health.md` reporting | [docs/SECOND-BRAIN-WORKFLOW.md](docs/SECOND-BRAIN-WORKFLOW.md#stage-s2-read-only-incremental-connector-sync) |
 | **Deterministic Vault Linter (`vault_lint.py`)** | Enforces YAML schema, `superseded_by` links, zero broken wikilinks, zero stale refs to superseded notes, and line budgets (`10-me <= 100`, notes `<= 400`) | [ARCHITECTURE.md](ARCHITECTURE.md#3-component-and-script-interface-contracts) |
 | **5-Class Golden Eval Harness (`run_golden_eval.py`)** | Measures Hit@K across `exact-id`, `paraphrase`, `multi-hop`, `superseded`, `abstention` plus latency, peak RSS, and token reduction | [docs/SECOND-BRAIN-WORKFLOW.md](docs/SECOND-BRAIN-WORKFLOW.md#4-five-class-golden-evaluation-methodology) |
-| **Local MCP Registrar (`connect_local_mcp.py`)** | Wires local `memory-mcp-server.yaml` and registers `second-brain` in `agy` (`--with-codex` opt-in) without leaking paths into Git | [scripts/connect_local_mcp.py](scripts/connect_local_mcp.py) |
+| **Single-Command Refresh & SessionStart Hook (`refresh_vault.py`)** | Runs `sync_connectors` -> incremental `run_index` -> `vault_lint` (+ optional `--with-eval` / `--with-graph`); supports `--hook-json` for non-blocking `agy` `SessionStart` hooks | [scripts/refresh_vault.py](scripts/refresh_vault.py) |
+| **Local MCP & Hook Registrar (`connect_local_mcp.py`)** | Wires local `memory-mcp-server.yaml`, registers `second-brain` in `agy` (`--with-codex` opt-in), and installs the `SessionStart` plugin hook (`--install-session-hook`) | [scripts/connect_local_mcp.py](scripts/connect_local_mcp.py) |
 
 ---
 
@@ -172,25 +173,20 @@ uv sync --group dev
 uv run mcp-memory config validate ~/Projects/my-second-brain
 uv run mcp-memory index --full --yes ~/Projects/my-second-brain
 
-# 3. Register the vault locally (writes gitignored memory-mcp-server.yaml and wires agy MCP)
+# 3. Register the vault locally (writes gitignored memory-mcp-server.yaml, wires agy MCP, and installs SessionStart refresh hook)
 uv run python scripts/connect_local_mcp.py \
-  --vault ~/Projects/my-second-brain \
-  --project-name second-brain
+  --install-session-hook \
+  --vault ~/Projects/my-second-brain
 ```
 
-### 6.3 Daily Wrap-Up Loop
+### 6.3 Single-Command Refresh and Daily Wrap-Up Loop
 
 ```bash
 cd ~/Projects/second-brain-engine
-uv run python scripts/sync_connectors.py --vault ~/Projects/my-second-brain
-uv run mcp-memory index ~/Projects/my-second-brain
-uv run python scripts/vault_lint.py ~/Projects/my-second-brain
-
-# Optional: run your vault golden benchmark and refresh structural graph
-uv run python scripts/run_golden_eval.py \
+uv run python scripts/refresh_vault.py \
   --vault ~/Projects/my-second-brain \
-  --golden ~/Projects/my-second-brain/99-system/golden-eval.yaml
-cd ~/Projects/my-second-brain && graphify update .
+  --with-eval \
+  --with-graph
 ```
 
 ### 6.4 Release Verification Gates

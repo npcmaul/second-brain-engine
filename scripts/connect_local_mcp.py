@@ -6,10 +6,12 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import shlex
 from pathlib import Path
 from typing import Any, Final
 
 _SERVER_NAME: Final[str] = "second-brain"
+_HOOK_NAME: Final[str] = "second-brain-refresh"
 _READONLY_TOOLS: Final[tuple[str, ...]] = (
     "read_note",
     "read_section",
@@ -38,6 +40,50 @@ def register_agy(
         "disabled": False,
     }
     config_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+
+
+def register_agy_session_start_hook(
+    hooks_path: Path,
+    *,
+    python_bin: Path,
+    refresh_script: Path,
+    vault_path: Path,
+    timeout: int = 20,
+    plugin_manifest: bool = False,
+) -> None:
+    """Upsert a non-blocking SessionStart refresh hook in Antigravity hooks.json."""
+    hooks_path.parent.mkdir(parents=True, exist_ok=True)
+    if plugin_manifest:
+        manifest_path = hooks_path.parent / "plugin.json"
+        if not manifest_path.exists():
+            manifest_path.write_text(
+                json.dumps({"name": _HOOK_NAME}, indent=2) + "\n",
+                encoding="utf-8",
+            )
+    if hooks_path.exists():
+        data: dict[str, Any] = json.loads(hooks_path.read_text(encoding="utf-8"))
+    else:
+        data = {}
+    cmd = " ".join(
+        [
+            shlex.quote(str(python_bin)),
+            shlex.quote(str(refresh_script)),
+            "--vault",
+            shlex.quote(str(vault_path)),
+            "--hook-json",
+        ]
+    )
+    data[_HOOK_NAME] = {
+        "enabled": True,
+        "SessionStart": [
+            {
+                "type": "command",
+                "command": cmd,
+                "timeout": timeout,
+            }
+        ],
+    }
+    hooks_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def register_codex_readonly(
@@ -99,9 +145,41 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Also register read-only second-brain entry in Codex config.toml.",
     )
+    parser.add_argument(
+        "--install-session-hook",
+        action="store_true",
+        help="Register a SessionStart refresh hook in Antigravity hooks.json.",
+    )
+    parser.add_argument(
+        "--vault",
+        type=Path,
+        default=None,
+        help="Vault path used by --install-session-hook.",
+    )
+    parser.add_argument(
+        "--agy-hooks-config",
+        type=Path,
+        default=Path.home()
+        / ".gemini"
+        / "config"
+        / "plugins"
+        / _HOOK_NAME
+        / "hooks.json",
+    )
     args = parser.parse_args(argv)
 
     register_agy(args.agy_config, binary=args.binary, registry=args.registry)
+    if args.install_session_hook:
+        if args.vault is None:
+            parser.error("--vault is required when using --install-session-hook")
+        register_agy_session_start_hook(
+            args.agy_hooks_config,
+            python_bin=repo_root / ".venv" / "bin" / "python",
+            refresh_script=repo_root / "scripts" / "refresh_vault.py",
+            vault_path=args.vault.resolve(),
+            plugin_manifest="plugins" in args.agy_hooks_config.parts,
+        )
+        print(f"Registered '{_HOOK_NAME}' SessionStart hook in {args.agy_hooks_config}")
     if args.with_codex:
         register_codex_readonly(
             args.codex_config, binary=args.binary, registry=args.registry

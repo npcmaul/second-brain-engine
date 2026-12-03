@@ -87,11 +87,22 @@ uv sync --group dev
 uv run mcp-memory config validate ~/Projects/my-second-brain
 uv run mcp-memory index --full --yes ~/Projects/my-second-brain
 
-# Register the vault in memory-mcp-server.yaml and wire Antigravity (agy) MCP
+# Register the vault in memory-mcp-server.yaml, wire Antigravity (agy) MCP,
+# and install the non-blocking SessionStart refresh plugin hook
+# (writes ~/.gemini/config/plugins/second-brain-refresh/ without touching Nix-managed hooks.json)
 # Add --with-codex only if you explicitly want Codex connected
 uv run python scripts/connect_local_mcp.py \
+  --install-session-hook \
+  --vault ~/Projects/my-second-brain
+```
+
+Manual single-command refresh (runs `S2` + `S3` + `S5` in one command):
+
+```bash
+uv run python scripts/refresh_vault.py \
   --vault ~/Projects/my-second-brain \
-  --project-name second-brain
+  --with-eval \
+  --with-graph
 ```
 
 ### Stage `S1`: Mandatory Project Qualification Before Coding

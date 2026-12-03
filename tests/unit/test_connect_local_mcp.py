@@ -62,3 +62,36 @@ def test_connect_local_mcp_updates_agy_and_codex_idempotently(tmp_path: Path) ->
     assert "enabled_tools = [" in toml_text
     assert '"write_memory"' not in toml_text
     assert '"read_note"' in toml_text
+
+
+def test_connect_local_mcp_registers_agy_session_start_hook(tmp_path: Path) -> None:
+    hooks_cfg = tmp_path / "plugins" / "second-brain-refresh" / "hooks.json"
+    hooks_cfg.parent.mkdir(parents=True)
+    hooks_cfg.write_text(
+        json.dumps({"existing-hook": {"Stop": [{"command": "echo ok"}]}}),
+        encoding="utf-8",
+    )
+    connector = _load_connector()
+    py_bin = tmp_path / ".venv" / "bin" / "python"
+    refresh_script = tmp_path / "scripts" / "refresh_vault.py"
+    vault = tmp_path / "vault"
+
+    connector.register_agy_session_start_hook(
+        hooks_cfg,
+        python_bin=py_bin,
+        refresh_script=refresh_script,
+        vault_path=vault,
+        plugin_manifest=True,
+    )
+    manifest = json.loads((hooks_cfg.parent / "plugin.json").read_text(encoding="utf-8"))
+    assert manifest["name"] == "second-brain-refresh"
+    data = json.loads(hooks_cfg.read_text(encoding="utf-8"))
+    assert "existing-hook" in data
+    hook_entry = data["second-brain-refresh"]
+    assert hook_entry["enabled"] is True
+    session_start = hook_entry["SessionStart"]
+    assert len(session_start) == 1
+    assert "--hook-json" in session_start[0]["command"]
+    assert str(vault) in session_start[0]["command"]
+    assert str(refresh_script) in session_start[0]["command"]
+
