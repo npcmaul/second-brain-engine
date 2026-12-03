@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -89,6 +90,53 @@ def test_projects_connector_excludes_vault_and_sandboxes_and_is_idempotent(
     )
     assert run2.status == "OK"
     assert run2.items_written == 0
+
+
+def test_projects_connector_prunes_radar_for_deleted_repos_and_slug_changes(
+    tmp_path: Path,
+) -> None:
+    mod = _load_connectors()
+    projects_root = tmp_path / "Projects"
+    vault = projects_root / "second-brain"
+    (vault / "20-projects").mkdir(parents=True)
+    (vault / ".mcp").mkdir(parents=True)
+    _init_git_repo(vault, "vault internal commit")
+    _init_git_repo(projects_root / "github" / "alpha" / "dup-app", "feat: alpha")
+    _init_git_repo(projects_root / "github" / "beta" / "dup-app", "feat: beta")
+    _init_git_repo(projects_root / "github" / "solo-app", "feat: solo")
+
+    manual = vault / "20-projects" / "my-manual-note.md"
+    manual.write_text("---\ntype: project\nstatus: active\n---\n# Manual\n", encoding="utf-8")
+
+    cursor_db = vault / ".mcp" / "connectors.sqlite3"
+    kwargs = {
+        "projects_root": projects_root,
+        "vault_root": vault,
+        "cursor_db": cursor_db,
+        "exclude_names": {"second-brain"},
+    }
+    assert mod.sync_projects(**kwargs).items_written == 3
+    assert (vault / "20-projects" / "radar-alpha-dup-app.md").is_file()
+    assert (vault / "20-projects" / "radar-beta-dup-app.md").is_file()
+
+    # One duplicate is deleted: slug of the survivor changes, orphans must be pruned.
+    shutil.rmtree(projects_root / "github" / "beta")
+    # A whole repo is deleted too.
+    shutil.rmtree(projects_root / "github" / "solo-app")
+
+    run = mod.sync_projects(**kwargs)
+    assert run.status == "OK"
+    assert (vault / "20-projects" / "radar-dup-app.md").is_file()
+    assert not (vault / "20-projects" / "radar-alpha-dup-app.md").exists()
+    assert not (vault / "20-projects" / "radar-beta-dup-app.md").exists()
+    assert not (vault / "20-projects" / "radar-solo-app.md").exists()
+    assert manual.is_file()
+    assert "pruned 3" in run.detail
+
+    # Fully idempotent afterwards.
+    again = mod.sync_projects(**kwargs)
+    assert again.items_written == 0
+    assert "pruned 0" in again.detail
 
 
 def test_agentsview_connector_filters_secret_leaks_and_writes_daily_digest(

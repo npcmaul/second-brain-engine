@@ -149,12 +149,22 @@ def sync_projects(
     out_dir.mkdir(parents=True, exist_ok=True)
     today = date.today().isoformat()
 
+    expected_notes: set[str] = set()
     for repo in repos:
         rel_key = repo.relative_to(projects_root).as_posix()
+        raw_slug = (
+            f"{repo.parent.name}-{repo.name}"
+            if name_counts[repo.name.lower()] > 1
+            else repo.name
+        )
+        slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", raw_slug).strip("-").lower()
+        note_path = out_dir / f"radar-{slug}.md"
+        expected_notes.add(note_path.name)
+
         head_sha = _git_output(repo, "rev-parse", "--short", "HEAD") or "unborn"
         branch = _git_output(repo, "branch", "--show-current") or "detached"
         fingerprint = f"{branch}:{head_sha}"
-        if _get_cursor(cursor_db, "projects", rel_key) == fingerprint:
+        if note_path.is_file() and _get_cursor(cursor_db, "projects", rel_key) == fingerprint:
             continue
 
         log_lines = _git_output(repo, "log", "-n", "5", "--pretty=format:- `%h` (%cs) %s")
@@ -164,13 +174,6 @@ def sync_projects(
             for name in ("AGENTS.md", "ARCHITECTURE.md", "DECISION_LOG.md", "README.md")
             if (repo / name).is_file()
         ]
-        raw_slug = (
-            f"{repo.parent.name}-{repo.name}"
-            if name_counts[repo.name.lower()] > 1
-            else repo.name
-        )
-        slug = re.sub(r"[^a-zA-Z0-9_-]+", "-", raw_slug).strip("-").lower()
-        note_path = out_dir / f"radar-{slug}.md"
         docs_str = ", ".join(docs_present) if docs_present else "none"
         content = (
             "---\n"
@@ -198,8 +201,19 @@ def sync_projects(
         _set_cursor(cursor_db, "projects", rel_key, fingerprint)
         written += 1
 
+
+    pruned = 0
+    for note in sorted(out_dir.glob("radar-*.md")):
+        if note.name in expected_notes:
+            continue
+        head = note.read_text(encoding="utf-8", errors="ignore")[:2000]
+        if 'source_ref: "in-place git repo:' not in head:
+            continue
+        note.unlink()
+        pruned += 1
+
     return ConnectorResult(
-        "projects", "OK", written, f"Scanned {len(repos)} repos, updated {written}"
+        "projects", "OK", written, f"Scanned {len(repos)} repos, updated {written}, pruned {pruned}"
     )
 
 
