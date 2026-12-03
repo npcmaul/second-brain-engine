@@ -4,6 +4,7 @@
 
 ### Added
 
+- **Visual Explainer Figure Set — real-logo revision:** All 7 figures rebuilt so every technology carries its real logo in official colours (Obsidian, SQLite, Git, Zotero, Model Context Protocol, Ruff, Pytest, Antigravity); components without a logo (connectors, guardrails, lifecycle stages, principles) are rendered as typography tiles instead of drawn symbols. Compositions unchanged.
 - **Visual Explainer Figure Set (`docs/assets/`):** Seven 1920x1080 black-canvas SVG figures in the repository visual system — README hero (memory highway), system architecture and trust boundaries (replaces the Section 3 Mermaid diagram), `S0-S5` lifecycle, bi-temporal retrieval (in `ARCHITECTURE.md` Section 2), design principles, 5-class golden eval scoreboard, and release quality gates — embedded contextually in `README.md` and `ARCHITECTURE.md`.
 
 ## 0.2.0 - 2026-05-30
