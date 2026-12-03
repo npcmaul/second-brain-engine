@@ -10,6 +10,9 @@ from typing import Any
 
 from obsidian_memory_mcp.markdown import extract_frontmatter as _markdown_extract_frontmatter
 from obsidian_memory_mcp.indexing.parser._blocks import build_blocks
+from obsidian_memory_mcp.indexing.parser._frontmatter_meta import (
+    extract_bitemporal_metadata,
+)
 from obsidian_memory_mcp.indexing.parser._index_headings import find_headings
 from obsidian_memory_mcp.indexing.parser._models import (
     HARD_BLOCK_MAX_TOKENS,
@@ -77,6 +80,8 @@ def parse_markdown(
         link for section in sections for link in extract_wikilinks(vault_path, section)
     )
 
+    note_status, note_updated, metadata_text = extract_bitemporal_metadata(frontmatter)
+
     return ParsedNote(
         vault_path=vault_path,
         frontmatter=frontmatter,
@@ -99,6 +104,9 @@ def parse_markdown(
         raw_content_hash=sha256(raw_bytes),
         normalized_content_hash=sha256(normalized_text.encode("utf-8")),
         parser_version=parser_version,
+        note_status=note_status,
+        note_updated=note_updated,
+        metadata_text=metadata_text,
     )
 
 

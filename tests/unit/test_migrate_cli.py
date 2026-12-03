@@ -51,7 +51,7 @@ def test_migrate_cli_applies_initial_migration_on_fresh_database(
 
     assert exit_code == 0
     output = capsys.readouterr().out
-    assert "Applied 2 migration(s)." in output
+    assert "Applied 3 migration(s)." in output
     tables = _table_names(database_path)
     assert {
         "alembic_version",
@@ -80,7 +80,7 @@ def test_migrate_cli_upgrades_existing_v010_schema_without_alembic_version(
 
     assert exit_code == 0
     output = capsys.readouterr().out
-    assert "Applied 2 migration(s)." in output
+    assert "Applied 3 migration(s)." in output
     tables = _table_names(database_path)
     assert "write_audit" in tables
     with sqlite3.connect(database_path) as connection:

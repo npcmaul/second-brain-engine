@@ -10,6 +10,7 @@ from obsidian_memory_mcp.config import ProjectConfig
 from obsidian_memory_mcp.database import connect_index_db
 from obsidian_memory_mcp.migrations import ensure_index_migrated
 from obsidian_memory_mcp.retrieval._fts_query import prepare_fts_match_query
+from obsidian_memory_mcp.retrieval._search_sql import register_glob_function
 
 
 @dataclass(frozen=True)
@@ -36,11 +37,19 @@ def debug_search(
     limit: int = 10,
     path: str | None = None,
     tag: str | None = None,
+    include_superseded: bool = False,
 ) -> tuple[DebugSearchResult, ...]:
     ensure_index_migrated(config.index_db_location)
     connection = connect_index_db(config.index_db_location)
     try:
-        sql, params = _query_sql(query, limit=limit, path=path, tag=tag)
+        register_glob_function(connection)
+        sql, params = _query_sql(
+            query,
+            limit=limit,
+            path=path,
+            tag=tag,
+            include_superseded=include_superseded,
+        )
         try:
             rows = connection.execute(sql, params).fetchall()
         except sqlite3.OperationalError as error:
@@ -75,9 +84,14 @@ def _query_sql(
     limit: int,
     path: str | None,
     tag: str | None,
+    include_superseded: bool = False,
 ) -> tuple[str, tuple[object, ...]]:
     where = ["blocks_fts MATCH ?", "files.deleted_at IS NULL"]
     params: list[object] = [prepare_fts_match_query(query)]
+    if not include_superseded:
+        where.append(
+            "(files.note_status IS NULL OR LOWER(files.note_status) NOT IN ('superseded', 'archived'))"
+        )
     if path:
         normalized_path = path.replace("\\", "/").lstrip("/")
         where.append("blocks.vault_path LIKE ? ESCAPE '\\'")
@@ -93,7 +107,11 @@ def _query_sql(
             blocks.vault_path,
             blocks.section_path,
             blocks.heading,
-            bm25(blocks_fts) AS bm25_score,
+            recency_adjusted_rank(
+                bm25(blocks_fts, 0, 0, 1.0, 10.0, 1.0, 1.0, 6.0),
+                files.note_updated,
+                files.mtime_ns
+            ) AS bm25_score,
             snippet(blocks_fts, 4, '[', ']', '...', 12) AS snippet,
             blocks.token_count_estimate,
             blocks.tags

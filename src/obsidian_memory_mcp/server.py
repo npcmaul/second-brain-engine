@@ -81,6 +81,7 @@ def search_notes(
     tags: list[str] | None = None,
     paths: list[str] | None = None,
     exclude_paths: list[str] | None = None,
+    include_superseded: bool = False,
 ) -> dict[str, Any]:
     """Search indexed markdown blocks from a configured project vault.
 
@@ -91,6 +92,7 @@ def search_notes(
         tags: Optional tags that must all be present on each result.
         paths: Optional include glob patterns matched against vault paths.
         exclude_paths: Optional exclude glob patterns applied after includes.
+        include_superseded: When true, include notes marked superseded or archived.
     """
     config = _project_config(project)
     result = SearchService(config).search(
@@ -99,6 +101,7 @@ def search_notes(
         tags=tags,
         paths=paths,
         exclude_paths=exclude_paths,
+        include_superseded=include_superseded,
     )
     return {"project": project, **result}
 

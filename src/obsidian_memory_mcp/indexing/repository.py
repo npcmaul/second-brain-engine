@@ -47,6 +47,8 @@ def replace_file_index(
             file_hash=parsed.raw_content_hash,
             raw_content_hash=parsed.raw_content_hash,
             normalized_content_hash=parsed.normalized_content_hash,
+            note_status=parsed.note_status,
+            note_updated=parsed.note_updated,
             clear_error=True,
         )
         _delete_derived_rows(connection, file_id)
@@ -242,7 +244,7 @@ def _insert_blocks(
     section_ids: dict[str, int],
     parsed: ParsedNote,
 ) -> None:
-    for block in parsed.blocks:
+    for index, block in enumerate(parsed.blocks):
         section_id = section_ids[block.section_key]
         tags_json = json.dumps(list(block.tags), separators=(",", ":"))
         connection.execute(
@@ -266,9 +268,11 @@ def _insert_blocks(
             text(
                 """
                 INSERT INTO blocks_fts (
-                    block_key, vault_path, section_path, heading, content, tags
+                    block_key, vault_path, section_path, heading, content, tags, metadata_text
                 )
-                VALUES (:block_key, :vault_path, :section_path, :heading, :content, :tags)
+                VALUES (
+                    :block_key, :vault_path, :section_path, :heading, :content, :tags, :metadata_text
+                )
                 """
             ),
             {
@@ -278,6 +282,7 @@ def _insert_blocks(
                 "heading": block.heading or "",
                 "content": block.content,
                 "tags": " ".join(block.tags),
+                "metadata_text": parsed.metadata_text if index == 0 else "",
             },
         )
 
@@ -312,6 +317,8 @@ def _upsert_file_metadata(
     file_hash: str | None,
     raw_content_hash: str | None,
     normalized_content_hash: str | None,
+    note_status: str | None = None,
+    note_updated: str | None = None,
     clear_error: bool,
 ) -> int:
     update_values: dict[str, Any] = {
@@ -321,6 +328,8 @@ def _upsert_file_metadata(
         "raw_content_hash": raw_content_hash,
         "normalized_content_hash": normalized_content_hash,
         "parser_version": parser_version,
+        "note_status": note_status,
+        "note_updated": note_updated,
         "indexed_at": _now_iso(),
         "deleted_at": None,
         "last_run_id": run_id,
@@ -334,6 +343,8 @@ def _upsert_file_metadata(
         raw_content_hash=raw_content_hash,
         normalized_content_hash=normalized_content_hash,
         parser_version=parser_version,
+        note_status=note_status,
+        note_updated=note_updated,
         indexed_at=_now_iso(),
         deleted_at=None,
         last_run_id=run_id,

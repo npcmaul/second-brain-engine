@@ -82,7 +82,7 @@ def test_status_reports_alembic_head_revision(tmp_path: Path) -> None:
 
     status = get_index_status(config)
 
-    assert status.schema_revision == "002_remove_proposals"
+    assert status.schema_revision == "003_bitemporal_metadata"
 
 
 def test_count_rejects_unrecognized_table_names(

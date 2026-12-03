@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, date, datetime
 import sqlite3
 
 from obsidian_memory_mcp.utils import glob_matches, normalize_glob
@@ -15,9 +16,14 @@ def search_sql(
     tags: list[str],
     paths: list[str],
     exclude_paths: list[str],
+    include_superseded: bool = False,
 ) -> tuple[str, tuple[object, ...]]:
     where = ["blocks_fts MATCH ?", "files.deleted_at IS NULL"]
     params: list[object] = [query]
+    if not include_superseded:
+        where.append(
+            "(files.note_status IS NULL OR LOWER(files.note_status) NOT IN ('superseded', 'archived'))"
+        )
     _append_tag_filters(where, params, tags)
     _append_include_path_filters(where, params, paths)
     _append_exclude_path_filters(where, params, exclude_paths)
@@ -55,6 +61,9 @@ def execute_search(
 
 def register_glob_function(connection: sqlite3.Connection) -> None:
     connection.create_function("vault_path_glob_match", 2, _sqlite_glob_match)
+    connection.create_function(
+        "recency_adjusted_rank", 3, _sqlite_recency_adjusted_rank
+    )
 
 
 def invalid_search_request(message: str) -> ToolExecutionError:
@@ -108,7 +117,11 @@ def _search_select_sql(
             blocks.heading,
             sections.level AS heading_level,
             blocks.content,
-            bm25(blocks_fts, 0, 0, 1.0, 10.0, 1.0, 1.0) AS rank,
+            recency_adjusted_rank(
+                bm25(blocks_fts, 0, 0, 1.0, 10.0, 1.0, 1.0, 6.0),
+                files.note_updated,
+                files.mtime_ns
+            ) AS rank,
             blocks.tags
         FROM blocks_fts
         JOIN blocks ON blocks.block_key = blocks_fts.block_key
@@ -130,6 +143,36 @@ def _sqlite_glob_match(pattern: str | None, vault_path: str | None) -> int:
     if pattern is None or vault_path is None:
         return 0
     return int(glob_matches(pattern, vault_path))
+
+
+def _sqlite_recency_adjusted_rank(
+    base_rank: float | None,
+    note_updated: str | None,
+    mtime_ns: int | None,
+) -> float:
+    if base_rank is None:
+        return 0.0
+    doc_ts = _parse_doc_timestamp(note_updated, mtime_ns)
+    if doc_ts is None:
+        return float(base_rank)
+    now_ts = datetime.now(UTC).timestamp()
+    age_days = max(0.0, (now_ts - doc_ts) / 86400.0)
+    boost = 1.0 + 0.25 / (1.0 + age_days / 30.0)
+    return float(base_rank) * boost
+
+
+def _parse_doc_timestamp(note_updated: str | None, mtime_ns: int | None) -> float | None:
+    if note_updated:
+        try:
+            parsed_day = date.fromisoformat(note_updated[:10])
+            return datetime(
+                parsed_day.year, parsed_day.month, parsed_day.day, tzinfo=UTC
+            ).timestamp()
+        except ValueError:
+            pass
+    if mtime_ns is not None and mtime_ns > 0:
+        return float(mtime_ns) / 1_000_000_000.0
+    return None
 
 
 def _escape_like_pattern(value: str) -> str:

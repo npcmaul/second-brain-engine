@@ -39,6 +39,7 @@ class SearchService:
         tags: list[str] | None = None,
         paths: list[str] | None = None,
         exclude_paths: list[str] | None = None,
+        include_superseded: bool = False,
     ) -> dict[str, Any]:
         normalized_query = query.strip()
         if not normalized_query:
@@ -54,6 +55,7 @@ class SearchService:
             tags=tags or [],
             paths=paths or [],
             exclude_paths=exclude_paths or [],
+            include_superseded=include_superseded,
         )
         results = [_row_to_result(row, normalized_query, regex_query) for row in rows]
         return {
@@ -72,6 +74,7 @@ def _fetch_search_rows(
     tags: list[str],
     paths: list[str],
     exclude_paths: list[str],
+    include_superseded: bool,
 ) -> list[sqlite3.Row]:
     fts_query = (
         regex_query.fts_query
@@ -84,6 +87,7 @@ def _fetch_search_rows(
         tags=tags,
         paths=paths,
         exclude_paths=exclude_paths,
+        include_superseded=include_superseded,
     )
     connection = connect_index_db(config.index_db_location)
     try:

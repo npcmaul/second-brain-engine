@@ -48,6 +48,8 @@ files = Table(
     Column("raw_content_hash", Text, nullable=True),
     Column("normalized_content_hash", Text, nullable=True),
     Column("parser_version", Text, nullable=False),
+    Column("note_status", Text, nullable=True),
+    Column("note_updated", Text, nullable=True),
     Column("indexed_at", Text, nullable=False),
     Column("deleted_at", Text, nullable=True),
     Column("last_run_id", Integer, ForeignKey("index_runs.id"), nullable=True),
@@ -183,7 +185,8 @@ def create_fts_tables(connection: Connection) -> None:
                 section_path,
                 heading,
                 content,
-                tags
+                tags,
+                metadata_text
             )
             """
         )

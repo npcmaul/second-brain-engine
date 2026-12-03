@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any
 
-PARSER_VERSION = "phase2-2026-05-24"
+PARSER_VERSION = "phase2-2026-12-03"
 
 TARGET_BLOCK_MIN_TOKENS = 300
 TARGET_BLOCK_MAX_TOKENS = 700
@@ -74,6 +74,9 @@ class ParsedNote:
     raw_content_hash: str
     normalized_content_hash: str
     parser_version: str
+    note_status: str | None = None
+    note_updated: str | None = None
+    metadata_text: str = ""
 
 
 @dataclass(frozen=True)

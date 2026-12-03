@@ -76,7 +76,7 @@ def test_ensure_index_migrated_creates_full_schema_on_fresh_path(
     assert "files" in tables
     assert "write_audit" in tables
     assert revision is not None
-    assert revision[0] == "002_remove_proposals"
+    assert revision[0] == "003_bitemporal_metadata"
 
 
 def test_ensure_index_migrated_is_noop_when_already_at_head(tmp_path: Path) -> None:
@@ -136,7 +136,7 @@ def test_ensure_index_migrated_upgrades_legacy_schema(tmp_path: Path) -> None:
         }
 
     assert revision is not None
-    assert revision[0] == "002_remove_proposals"
+    assert revision[0] == "003_bitemporal_metadata"
     assert "write_audit" in tables
 
 
@@ -149,7 +149,7 @@ def test_migrate_repairs_versioned_database_stamped_without_full_schema(
     with sqlite3.connect(database_path) as connection:
         connection.execute("DROP TABLE write_audit")
         connection.execute(
-            "UPDATE alembic_version SET version_num = '002_remove_proposals'"
+            "UPDATE alembic_version SET version_num = '003_bitemporal_metadata'"
         )
         connection.commit()
 
