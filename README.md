@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/hero-memory-highway.svg" alt="Memory highway: read-only sources flow through scrubbing connectors into the private Obsidian vault, served by the guarded FTS5 engine to the local agent" width="100%">
+
 # Second Brain Engine
 
 **Bi-temporal Obsidian Markdown MCP memory engine - guarded SQLite FTS5 retrieval, bilingual YAML indexing, read-only connectors, deterministic vault linting, and 5-class golden evaluation.**
@@ -49,45 +51,13 @@ It keeps all durable knowledge as plain, human-editable Markdown files inside a 
 5. **Fail-Closed Guardrails and Optimistic Locking:** Deny rules override allow rules (`00-inbox/**` read-denied, `99-system/**` write-denied); updates require `expected_hash` and write every mutation to an append-only `write_audit` table.
 6. **Evidence Before Claims:** Every release gate, lint check, secret scan, and 5-class benchmark runs deterministically and reports real failures honestly without hiding trade-offs.
 
+<img src="docs/assets/design-principles.svg" alt="Six core principles orbiting the vault core: Markdown SSoT, supersession over deletion, zero-billing local footprint, read-only ingestion, fail-closed guardrails, evidence before claims" width="100%">
+
 ---
 
 ## 3. System Architecture and Trust Boundaries
 
-```mermaid
-flowchart LR
-    subgraph SRC["Read-Only External Sources"]
-        R1["Local Git Repos"]
-        R2["agentsview DB (ro)"]
-        R3["Zotero DB (ro)"]
-    end
-
-    subgraph ENG["Public Engine (second-brain-engine)"]
-        C1["sync_connectors.py + scrub_secrets()"]
-        M1["mcp-memory (FTS5 + 003_bitemporal_metadata)"]
-        L1["vault_lint.py + run_golden_eval.py"]
-    end
-
-    subgraph VLT["Private Obsidian Vault (SSoT)"]
-        F1["10-me / 20-projects / 30-wiki / 40-ops"]
-        F2["00-inbox (Read-Denied) | 99-system (Write-Denied)"]
-        DB[".mcp/memory-index.sqlite3 + graphify-out/"]
-    end
-
-    subgraph CLI["Local MCP Client"]
-        A1["Antigravity CLI (agy) / Optional MCP Clients"]
-    end
-
-    R1 --> C1
-    R2 --> C1
-    R3 --> C1
-    C1 --> F1
-    F1 --> M1
-    F2 -.-> M1
-    M1 <--> DB
-    L1 -.-> F1
-    L1 -.-> DB
-    A1 <--> M1
-```
+<img src="docs/assets/system-architecture.svg" alt="System architecture and trust boundaries: read-only sources, public engine, private vault with denied zones and disposable caches, local MCP client" width="100%">
 
 ### Major Architectural Units
 
@@ -114,6 +84,8 @@ flowchart LR
 | **S4 - Retrieve & Mutate** | Agent loads bounded context pack, searches active notes, writes atoms with `expected_hash` | MCP tools (`get_context_pack`, `search_notes`, `write_memory`, `update_memory`) | `0` stale overwrites; `write_audit` logged |
 | **S5 - Verify & Commit** | Lint vault integrity, run 5-class golden eval, scan secrets, commit vault locally | `vault_lint.py` + `run_golden_eval.py` + `gitleaks` | `0` lint issues, eval `PASS`, `0` secret leaks |
 
+<img src="docs/assets/lifecycle-s0-s5.svg" alt="End-to-end operational lifecycle S0 to S5: bootstrap, qualify, ingest, index, retrieve and mutate, verify and commit - every stage has an exit gate" width="100%">
+
 Detailed stage-by-stage procedures and troubleshooting live in [docs/SECOND-BRAIN-WORKFLOW.md](docs/SECOND-BRAIN-WORKFLOW.md).
 
 ---
@@ -129,6 +101,8 @@ Detailed stage-by-stage procedures and troubleshooting live in [docs/SECOND-BRAI
 | **Unit & Integration Suite** | `uv run pytest --cov=obsidian_memory_mcp --cov-fail-under=80 -q tests` | `367 passed` (`5.80 s`), `91.54%` line coverage | **PASS** |
 | **Secret & Path Hygiene** | `gitleaks detect` + `rg "/home/<user>" src scripts alembic tests` | `0` leaks across full Git history (`77` commits); `0` personal path leaks | **PASS** |
 
+<img src="docs/assets/quality-gates.svg" alt="Release quality gates: static lint and strict types, architectural boundaries, 367-test suite at 91.54 percent coverage, secret and path hygiene - all passing" width="100%">
+
 ### 5.2 Live 5-Class Golden Eval Reference Benchmark (`24` Queries, `VERIFIED`)
 
 Measured on a live private Second Brain vault (`31` curated Markdown notes, `84` sections, `67` blocks; full index build `415 ms`, optional `graphify` build `145` nodes / `118` edges at `0` LLM tokens):
@@ -140,6 +114,8 @@ Measured on a live private Second Brain vault (`31` curated Markdown notes, `84`
 | `multi-hop` (all related notes in top-5) | `4 / 4` (`100.0%`) | `>= 70%` | **PASS** |
 | `superseded` (suppressed by default + preserved in history) | `3 / 3` (`100.0%`) | `>= 85%` | **PASS** |
 | `abstention` (`0` false positives on out-of-vault queries) | `5 / 5` (`100.0%`) | `>= 85%` | **PASS** |
+
+<img src="docs/assets/golden-eval-scoreboard.svg" alt="Golden eval scoreboard: exact-id 100 percent, paraphrase 83.3 percent, multi-hop 100 percent, superseded 100 percent, abstention 100 percent, with launch-blocking thresholds and the single honest paraphrase miss" width="100%">
 
 - **Latency:** median `0.637 ms`, p95 `0.866 ms`, max `1.201 ms`.
 - **Memory:** peak RSS `81.86 MB` (`< 100 MB` target).
