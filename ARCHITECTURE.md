@@ -10,60 +10,7 @@ It complements the upstream module documentation in [docs/system-architecture.md
 A Second Brain system fails if private notes leak into a public engine repository or if volatile operational state pollutes an engineering dotfiles repository.
 This platform enforces strict separation across four physical boundaries:
 
-```mermaid
-flowchart TB
-    subgraph Z0["Zone 0: Read-Only External Sources (Untouched In-Place)"]
-        S1["Local Git Repositories"]
-        S2["agentsview SQLite (mode=ro)"]
-        S3["Zotero SQLite (mode=ro, immutable=1)"]
-    end
-
-    subgraph Z1["Zone 1: Public Engine Repo (second-brain-engine)"]
-        E1["sync_connectors.py + scrub_secrets()"]
-        E2["obsidian_memory_mcp (FTS5 + Guarded MCP)"]
-        E3["vault_lint.py"]
-        E4["run_golden_eval.py"]
-        E5["connect_local_mcp.py"]
-    end
-
-    subgraph Z2["Zone 2: Private Obsidian Vault (Markdown SSoT)"]
-        V0["00-inbox/ (Quarantined: Read-Denied)"]
-        V1["10-me/ (Canonical Profile <= 100 lines)"]
-        V2["20-projects/ (Scorecards + Repo Radar)"]
-        V3["30-wiki/ (Evergreen + Superseded History)"]
-        V4["40-ops/ (Daily Digests + health.md)"]
-        V5["99-system/ (AGENTS.md + golden-eval.yaml, Write-Denied)"]
-    end
-
-    subgraph Z3["Zone 3: Disposable Derived Caches (Gitignored)"]
-        C1[".mcp/memory-index.sqlite3"]
-        C2["graphify-out/graph.json"]
-    end
-
-    subgraph Z4["Zone 4: Local CLI Agents"]
-        A1["Primary MCP Client (agy / optional --with-codex)"]
-    end
-
-    S1 --> E1
-    S2 --> E1
-    S3 --> E1
-    E1 --> V2
-    E1 --> V3
-    E1 --> V4
-    V1 --> E2
-    V2 --> E2
-    V3 --> E2
-    V4 --> E2
-    V5 --> E2
-    E2 <--> C1
-    V1 -.-> C2
-    V2 -.-> C2
-    V3 -.-> C2
-    E3 -.-> Z2
-    E4 -.-> C1
-    A1 <--> E2
-    E5 -.-> A1
-```
+<img src="docs/assets/system-architecture.svg" alt="Trust zones: read-only external sources, public engine, private Obsidian vault with denied zones, disposable derived caches, and local CLI agents" width="100%">
 
 ### Trust-Zone Invariants
 
@@ -78,6 +25,8 @@ flowchart TB
 ---
 
 ## 2. Bi-Temporal Indexing and Retrieval Engine
+
+<img src="docs/assets/bitemporal-retrieval.svg" alt="Bi-temporal retrieval: notes move from active to superseded to archived without deletion, a default filter excludes superseded and archived notes, and BM25 ranking combines bilingual YAML metadata at weight 6.0 with hyperbolic recency decay" width="100%">
 
 Upstream `obsidian-memory-mcp` indexes Markdown headings and body blocks cleanly, but ignores custom YAML frontmatter metadata and does not distinguish active decisions from superseded decisions.
 `second-brain-engine` adds Alembic migration `003_bitemporal_metadata` (`alembic/versions/003_bitemporal_metadata.py`) and parser version `phase2-2026-12-03`.
