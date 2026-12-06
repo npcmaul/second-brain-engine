@@ -90,7 +90,7 @@ uv run mcp-memory index --full --yes ~/Projects/my-second-brain
 # Register the vault in memory-mcp-server.yaml, wire Antigravity (agy) MCP,
 # and install the non-blocking SessionStart refresh plugin hook
 # (writes ~/.gemini/config/plugins/second-brain-refresh/ without touching Nix-managed hooks.json)
-# Add --with-codex only if you explicitly want Codex connected
+# Add --with-openbot if you also want OpenBot sandbox agy connected
 uv run python scripts/connect_local_mcp.py \
   --install-session-hook \
   --vault ~/Projects/my-second-brain

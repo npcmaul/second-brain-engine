@@ -1,24 +1,16 @@
 #!/usr/bin/env python3
-"""Register the local second-brain MCP server in Antigravity and Codex configs."""
+"""Register the local second-brain MCP server in Antigravity (agy) configs."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import shlex
 from pathlib import Path
 from typing import Any, Final
 
 _SERVER_NAME: Final[str] = "second-brain"
 _HOOK_NAME: Final[str] = "second-brain-refresh"
-_READONLY_TOOLS: Final[tuple[str, ...]] = (
-    "read_note",
-    "read_section",
-    "search_notes",
-    "get_context_pack",
-    "list_context_packs",
-)
 
 
 def register_agy(
@@ -30,7 +22,8 @@ def register_agy(
     """Upsert the second-brain MCP entry in Antigravity mcp_config.json."""
     config_path.parent.mkdir(parents=True, exist_ok=True)
     if config_path.exists():
-        data: dict[str, Any] = json.loads(config_path.read_text(encoding="utf-8"))
+        raw = config_path.read_text(encoding="utf-8").strip()
+        data: dict[str, Any] = json.loads(raw) if raw else {}
     else:
         data = {}
     servers = data.setdefault("mcpServers", {})
@@ -86,39 +79,10 @@ def register_agy_session_start_hook(
     hooks_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
-def register_codex_readonly(
-    config_path: Path,
-    *,
-    binary: Path,
-    registry: Path,
-) -> None:
-    """Upsert a read-only second-brain MCP entry in Codex config.toml."""
-    config_path.parent.mkdir(parents=True, exist_ok=True)
-    existing = config_path.read_text(encoding="utf-8") if config_path.exists() else ""
-    tools_toml = ", ".join(f'"{tool}"' for tool in _READONLY_TOOLS)
-    block = (
-        f"[mcp_servers.{_SERVER_NAME}]\n"
-        f'command = "{binary}"\n'
-        f'args = ["serve", "--registry-path", "{registry}"]\n'
-        f"enabled_tools = [{tools_toml}]\n"
-    )
-    pattern = re.compile(
-        rf"(?ms)^\[mcp_servers\.{re.escape(_SERVER_NAME)}\]\n.*?(?=^\[|\Z)"
-    )
-    if pattern.search(existing):
-        updated = pattern.sub(block + "\n", existing, count=1)
-    else:
-        separator = "" if (not existing or existing.endswith("\n\n")) else "\n"
-        if existing and not existing.endswith("\n"):
-            separator = "\n\n"
-        updated = f"{existing}{separator}{block}"
-    config_path.write_text(updated, encoding="utf-8")
-
-
 def main(argv: list[str] | None = None) -> int:
     repo_root = Path(__file__).resolve().parents[1]
     parser = argparse.ArgumentParser(
-        description="Register second-brain MCP locally for agy and codex."
+        description="Register second-brain MCP locally for Antigravity (agy) and OpenBot sandbox."
     )
     parser.add_argument(
         "--binary",
@@ -136,14 +100,20 @@ def main(argv: list[str] | None = None) -> int:
         default=Path.home() / ".gemini" / "config" / "mcp_config.json",
     )
     parser.add_argument(
-        "--codex-config",
+        "--openbot-agy-config",
         type=Path,
-        default=Path.home() / ".codex" / "config.toml",
+        default=Path.home()
+        / "Work"
+        / "openbot-sandbox"
+        / "home"
+        / ".gemini"
+        / "config"
+        / "mcp_config.json",
     )
     parser.add_argument(
-        "--with-codex",
+        "--with-openbot",
         action="store_true",
-        help="Also register read-only second-brain entry in Codex config.toml.",
+        help="Also register second-brain MCP in OpenBot sandbox agy mcp_config.json.",
     )
     parser.add_argument(
         "--install-session-hook",
@@ -180,12 +150,10 @@ def main(argv: list[str] | None = None) -> int:
             plugin_manifest="plugins" in args.agy_hooks_config.parts,
         )
         print(f"Registered '{_HOOK_NAME}' SessionStart hook in {args.agy_hooks_config}")
-    if args.with_codex:
-        register_codex_readonly(
-            args.codex_config, binary=args.binary, registry=args.registry
-        )
+    if args.with_openbot:
+        register_agy(args.openbot_agy_config, binary=args.binary, registry=args.registry)
         print(
-            f"Registered '{_SERVER_NAME}' in {args.agy_config} and {args.codex_config}"
+            f"Registered '{_SERVER_NAME}' in {args.agy_config} and {args.openbot_agy_config}"
         )
     else:
         print(f"Registered '{_SERVER_NAME}' in {args.agy_config}")

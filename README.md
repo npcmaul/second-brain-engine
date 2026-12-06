@@ -38,7 +38,7 @@ It keeps all durable knowledge as plain, human-editable Markdown files inside a 
 ### 1.3 Scope and System Boundaries
 
 - **Inside System Boundary:** Public MCP server package (`src/obsidian_memory_mcp/`), Alembic schema migrations (`001` through `003`), read-only incremental connectors (`scripts/sync_connectors.py`), deterministic vault linter (`scripts/vault_lint.py`), 5-class golden eval harness (`scripts/run_golden_eval.py`), local MCP registrar (`scripts/connect_local_mcp.py`), and release quality gates.
-- **Outside System Boundary:** Private Obsidian vault contents (kept in a separate local/private directory), workstation dotfiles / agent development environment, calendars and schedulers, cloud vector databases, and paid inference APIs.
+- **Outside System Boundary:** Private Obsidian vault contents (kept in a separate local/private directory), the standalone `agent-stack` (`pstack` + OpenBot) execution repository, calendars and schedulers, cloud vector databases, and paid inference APIs.
 
 ---
 
@@ -70,7 +70,7 @@ It keeps all durable knowledge as plain, human-editable Markdown files inside a 
 | **Deterministic Vault Linter (`vault_lint.py`)** | Enforces YAML schema, `superseded_by` links, zero broken wikilinks, zero stale refs to superseded notes, and line budgets (`10-me <= 100`, notes `<= 400`) | [ARCHITECTURE.md](ARCHITECTURE.md#3-component-and-script-interface-contracts) |
 | **5-Class Golden Eval Harness (`run_golden_eval.py`)** | Measures Hit@K across `exact-id`, `paraphrase`, `multi-hop`, `superseded`, `abstention` plus latency, peak RSS, and token reduction | [docs/SECOND-BRAIN-WORKFLOW.md](docs/SECOND-BRAIN-WORKFLOW.md#4-five-class-golden-evaluation-methodology) |
 | **Single-Command Refresh & SessionStart Hook (`refresh_vault.py`)** | Runs `sync_connectors` -> incremental `run_index` -> `vault_lint` (+ optional `--with-eval` / `--with-graph`); supports `--hook-json` for non-blocking `agy` `SessionStart` hooks | [scripts/refresh_vault.py](scripts/refresh_vault.py) |
-| **Local MCP & Hook Registrar (`connect_local_mcp.py`)** | Wires local `memory-mcp-server.yaml`, registers `second-brain` in `agy` (`--with-codex` opt-in), and installs the `SessionStart` plugin hook (`--install-session-hook`) | [scripts/connect_local_mcp.py](scripts/connect_local_mcp.py) |
+| **Local MCP & Hook Registrar (`connect_local_mcp.py`)** | Wires local `memory-mcp-server.yaml`, registers `second-brain` in `agy` (`--with-openbot` opt-in), and installs the `SessionStart` plugin hook (`--install-session-hook`) | [scripts/connect_local_mcp.py](scripts/connect_local_mcp.py) |
 
 ---
 

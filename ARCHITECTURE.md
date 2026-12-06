@@ -7,7 +7,7 @@ It complements the upstream module documentation in [docs/system-architecture.md
 
 ## 1. Two-Repository Decoupling and Trust Zones
 
-A Second Brain system fails if private notes leak into a public engine repository or if volatile operational state pollutes an engineering dotfiles repository.
+A Second Brain system fails if private notes leak into a public engine repository or if volatile operational state pollutes an agent execution stack (`agent-stack`).
 This platform enforces strict separation across four physical boundaries:
 
 <img src="docs/assets/system-architecture.svg" alt="Trust zones: read-only external sources, public engine, private Obsidian vault with denied zones, disposable derived caches, and local CLI agents" width="100%">
@@ -77,7 +77,7 @@ Operational tooling lives under `scripts/` so the core MCP server remains minima
 | **Read-Only Connectors** | [scripts/sync_connectors.py](scripts/sync_connectors.py) | `--vault`, optional `--projects-root`, `--agentsview-db`, `--zotero-db` | Writes scrubbed Markdown radar/digest/source notes, updates `.mcp/connector-state.json`, writes `40-ops/health.md` | Isolates connector failures; records `ERROR` or `SKIPPED` visibly in `40-ops/health.md` without crashing healthy connectors. |
 | **Vault Linter** | [scripts/vault_lint.py](scripts/vault_lint.py) | `<vault_path>` | Prints zero-issue pass or structured violation list | Exit code `1` on missing YAML, broken wikilinks, active notes linking to `superseded` notes, missing `superseded_by`, or line-budget overflow. |
 | **5-Class Golden Eval** | [scripts/run_golden_eval.py](scripts/run_golden_eval.py) | `--vault`, `--golden`, `--top-k`, optional `--json` | Per-class Hit@K, `median_ms`, `p95_ms`, `peak_rss_mb`, curated-vs-payload token reduction ratio | Exit code `1` if any query class falls below its launch-blocking threshold. |
-| **Local MCP Registrar** | [scripts/connect_local_mcp.py](scripts/connect_local_mcp.py) | `--vault`, `--project-name`, optional `--with-codex`, `--dry-run` | Updates `memory-mcp-server.yaml` and registers `second-brain` in Antigravity (`agy`) MCP config (Codex opt-in only) | Validates paths before writing; preserves existing unrelated MCP server entries. |
+| **Local MCP Registrar** | [scripts/connect_local_mcp.py](scripts/connect_local_mcp.py) | `--vault`, `--project-name`, optional `--with-openbot`, `--install-session-hook` | Updates `memory-mcp-server.yaml` and registers `second-brain` in Antigravity (`agy`) MCP config (plus optional OpenBot sandbox `agy` config) | Validates paths before writing; preserves existing unrelated MCP server entries. |
 | **Complexity Gate** | [scripts/radon_gate.py](scripts/radon_gate.py) | `src/` package | Cyclomatic complexity (CC) and Maintainability Index (MI) report | Exit code `1` on any CC grade `C+` or MI `< 20.0`. |
 
 ---

@@ -17,17 +17,13 @@ def _load_connector() -> ModuleType:
     return module
 
 
-def test_connect_local_mcp_updates_agy_and_codex_idempotently(tmp_path: Path) -> None:
+def test_connect_local_mcp_updates_agy_and_openbot_idempotently(tmp_path: Path) -> None:
     agy_cfg = tmp_path / "mcp_config.json"
     agy_cfg.write_text(
         json.dumps({"mcpServers": {"graphify": {"command": "/bin/graphify-mcp"}}}),
         encoding="utf-8",
     )
-    codex_cfg = tmp_path / "config.toml"
-    codex_cfg.write_text(
-        '[mcp_servers.graphify]\ncommand = "/bin/graphify-mcp"\n',
-        encoding="utf-8",
-    )
+    openbot_cfg = tmp_path / "openbot" / "mcp_config.json"
 
     connector = _load_connector()
     binary = tmp_path / "mcp-memory"
@@ -41,8 +37,8 @@ def test_connect_local_mcp_updates_agy_and_codex_idempotently(tmp_path: Path) ->
             str(registry),
             "--agy-config",
             str(agy_cfg),
-            "--codex-config",
-            str(codex_cfg),
+            "--openbot-agy-config",
+            str(openbot_cfg),
         ]
     )
     agy_data = json.loads(agy_cfg.read_text(encoding="utf-8"))
@@ -53,15 +49,23 @@ def test_connect_local_mcp_updates_agy_and_codex_idempotently(tmp_path: Path) ->
         "--registry-path",
         str(registry),
     ]
-    assert "[mcp_servers.second-brain]" not in codex_cfg.read_text(encoding="utf-8")
+    assert not openbot_cfg.exists()
 
-    connector.register_codex_readonly(codex_cfg, binary=binary, registry=registry)
-    connector.register_codex_readonly(codex_cfg, binary=binary, registry=registry)
-    toml_text = codex_cfg.read_text(encoding="utf-8")
-    assert toml_text.count("[mcp_servers.second-brain]") == 1
-    assert "enabled_tools = [" in toml_text
-    assert '"write_memory"' not in toml_text
-    assert '"read_note"' in toml_text
+    connector.main(
+        [
+            "--binary",
+            str(binary),
+            "--registry",
+            str(registry),
+            "--agy-config",
+            str(agy_cfg),
+            "--openbot-agy-config",
+            str(openbot_cfg),
+            "--with-openbot",
+        ]
+    )
+    openbot_data = json.loads(openbot_cfg.read_text(encoding="utf-8"))
+    assert openbot_data["mcpServers"]["second-brain"]["command"] == str(binary)
 
 
 def test_connect_local_mcp_registers_agy_session_start_hook(tmp_path: Path) -> None:
@@ -94,4 +98,3 @@ def test_connect_local_mcp_registers_agy_session_start_hook(tmp_path: Path) -> N
     assert "--hook-json" in session_start[0]["command"]
     assert str(vault) in session_start[0]["command"]
     assert str(refresh_script) in session_start[0]["command"]
-
