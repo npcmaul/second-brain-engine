@@ -94,9 +94,9 @@ def _set_cursor(
 def _discover_git_repos(
     projects_root: Path, exclude_names: set[str], max_depth: int = 3
 ) -> list[Path]:
-    repos: list[Path] = []
+    candidates: list[Path] = []
     if not projects_root.is_dir():
-        return repos
+        return candidates
 
     def _walk(current: Path, depth: int) -> None:
         if depth > max_depth:
@@ -107,12 +107,19 @@ def _discover_git_repos(
             if child.name in exclude_names:
                 continue
             if (child / ".git").exists():
-                repos.append(child)
+                candidates.append(child)
                 continue
-            _walk(child, depth + 1)
+            if not child.is_symlink():
+                _walk(child, depth + 1)
 
     _walk(projects_root, 0)
-    return repos
+    # Deduplicate symlink aliases pointing to the same repo, preferring non-symlinks.
+    seen: dict[Path, Path] = {}
+    for repo in sorted(candidates, key=lambda p: (p.is_symlink(), p.as_posix())):
+        real = repo.resolve()
+        if real not in seen:
+            seen[real] = repo
+    return sorted(seen.values(), key=lambda p: p.as_posix())
 
 
 def _git_output(repo: Path, *args: str) -> str:
@@ -233,6 +240,7 @@ def sync_agentsview(
     ref_day = date.fromisoformat(reference_date) if reference_date else date.today()
     cutoff = (ref_day - timedelta(days=since_days)).isoformat()
     uri = f"file:{sessions_db.resolve().as_posix()}?mode=ro"
+    latest_row: tuple[object, ...] | None = None
     try:
         conn = sqlite3.connect(uri, uri=True)
         rows = conn.execute(
@@ -249,6 +257,16 @@ def sync_agentsview(
             """,
             (cutoff,),
         ).fetchall()
+        if not rows:
+            latest_row = conn.execute(
+                """
+                SELECT MAX(started_at)
+                FROM sessions
+                WHERE deleted_at IS NULL
+                  AND COALESCE(secret_leak_count, 0) = 0
+                  AND COALESCE(message_count, 0) >= 2
+                """
+            ).fetchone()
         conn.close()
     except sqlite3.Error as err:
         return ConnectorResult("agentsview", "ERROR", 0, f"SQLite error: {err}")
@@ -298,6 +316,27 @@ def sync_agentsview(
         (out_dir / f"sessions-{day}.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
         _set_cursor(cursor_db, "agentsview", day, fingerprint)
         written += 1
+
+    if not rows:
+        latest_ts = str(latest_row[0] or "")[:10] if latest_row and latest_row[0] else ""
+        if latest_ts:
+            try:
+                stale_days = (ref_day - date.fromisoformat(latest_ts)).days
+            except ValueError:
+                stale_days = -1
+            if stale_days >= since_days:
+                return ConnectorResult(
+                    "agentsview",
+                    "WARN",
+                    0,
+                    f"STALE: 0 clean sessions in last {since_days}d (latest: {latest_ts}, {stale_days}d ago)",
+                )
+        return ConnectorResult(
+            "agentsview",
+            "WARN",
+            0,
+            f"STALE: 0 clean sessions in last {since_days}d (no recent data in {sessions_db.name})",
+        )
 
     return ConnectorResult(
         "agentsview",

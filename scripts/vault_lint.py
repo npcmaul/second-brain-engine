@@ -279,11 +279,25 @@ def _normalize_link_target(raw_target: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Lint an Obsidian Second Brain vault.")
-    parser.add_argument("vault_path", type=Path, help="Path to the Obsidian vault root")
+    parser.add_argument(
+        "vault_path",
+        type=Path,
+        nargs="?",
+        help="Path to the Obsidian vault root",
+    )
+    parser.add_argument(
+        "--vault",
+        dest="vault_opt",
+        type=Path,
+        help="Path to the Obsidian vault root (flag alias for vault_path)",
+    )
     args = parser.parse_args(argv)
-    issues = lint_vault(args.vault_path)
+    target = args.vault_opt or args.vault_path
+    if target is None:
+        parser.error("Provide vault_path or --vault <path>.")
+    issues = lint_vault(target)
     if not issues:
-        print(f"VAULT LINT PASS: {args.vault_path} (0 issues)")
+        print(f"VAULT LINT PASS: {target} (0 issues)")
         return 0
     for issue in issues:
         print(f"FAIL [{issue.code}] {issue.path}: {issue.message}", file=sys.stderr)

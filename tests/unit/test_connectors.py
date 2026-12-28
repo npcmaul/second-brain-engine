@@ -202,6 +202,42 @@ def test_agentsview_connector_filters_secret_leaks_and_writes_daily_digest(
     )
     assert run2.items_written == 0
 
+    stale = mod.sync_agentsview(
+        sessions_db=db_path,
+        vault_root=vault,
+        cursor_db=cursor_db,
+        since_days=7,
+        reference_date="2026-12-28",
+    )
+    assert stale.status == "WARN"
+    assert "STALE" in stale.detail
+    assert "2026-12-03" in stale.detail
+
+
+def test_projects_connector_deduplicates_symlink_aliases(tmp_path: Path) -> None:
+    mod = _load_connectors()
+    projects_root = tmp_path / "Projects"
+    vault = projects_root / "second-brain"
+    (vault / "20-projects").mkdir(parents=True)
+    (vault / ".mcp").mkdir(parents=True)
+    _init_git_repo(vault, "vault internal commit")
+    real_repo = projects_root / "github" / "nominaru"
+    _init_git_repo(real_repo, "feat: real repo")
+    alias = projects_root / "github" / "scale-idr"
+    alias.symlink_to(real_repo)
+
+    cursor_db = vault / ".mcp" / "connectors.sqlite3"
+    run = mod.sync_projects(
+        projects_root=projects_root,
+        vault_root=vault,
+        cursor_db=cursor_db,
+        exclude_names={"second-brain"},
+    )
+    assert run.status == "OK"
+    assert run.items_written == 1
+    assert (vault / "20-projects" / "radar-nominaru.md").is_file()
+    assert not (vault / "20-projects" / "radar-scale-idr.md").exists()
+
 
 def test_zotero_connector_handles_empty_and_populated_db(tmp_path: Path) -> None:
     mod = _load_connectors()
