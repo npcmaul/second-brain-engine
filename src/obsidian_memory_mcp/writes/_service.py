@@ -18,6 +18,10 @@ from obsidian_memory_mcp.utils import (
 from obsidian_memory_mcp.writes._audit import WriteAuditRepository
 from obsidian_memory_mcp.writes._io import atomic_write
 from obsidian_memory_mcp.writes._models import WriteAuditEntry, WriteResult
+from obsidian_memory_mcp.writes._safety import (
+    detect_secret_shape,
+    ensure_unreviewed_trust_default,
+)
 
 
 def is_memory_path(file_path: str) -> bool:
@@ -69,7 +73,9 @@ class WriteService:
         self._project = project
 
     def create(self, file_path: str, content: str) -> WriteResult:
-        content_bytes = self._normalize_within_size_limit(content)
+        content_bytes = self._normalize_within_size_limit(
+            content, apply_trust_default=True
+        )
 
         resolved_path = self._guardrails.check_write(file_path)
         relative_path = resolved_path.relative_to(self._config.vault_path).as_posix()
@@ -133,8 +139,25 @@ class WriteService:
         """Append the single audit row for a deferred supersession write."""
         self._record_audit(result, supersedes=json.dumps(archived_paths))
 
-    def _normalize_within_size_limit(self, content: str) -> bytes:
-        content_bytes = escape_wikilink_alias_separator(content).encode("utf-8")
+    def _normalize_within_size_limit(
+        self, content: str, *, apply_trust_default: bool = False
+    ) -> bytes:
+        secret_kind = detect_secret_shape(content)
+        if secret_kind is not None:
+            raise ToolExecutionError(
+                build_error(
+                    ErrorCode.ERR_GUARDRAIL_VIOLATION,
+                    message=(
+                        f"Refusing to write content containing a potential secret "
+                        f"({secret_kind}). Remove credentials before writing to the vault."
+                    ),
+                    details={"secret_type": secret_kind},
+                )
+            )
+        normalized = (
+            ensure_unreviewed_trust_default(content) if apply_trust_default else content
+        )
+        content_bytes = escape_wikilink_alias_separator(normalized).encode("utf-8")
         max_bytes = self._config.max_write_content_bytes
         if len(content_bytes) > max_bytes:
             raise ToolExecutionError(

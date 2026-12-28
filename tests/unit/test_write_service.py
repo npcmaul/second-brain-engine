@@ -377,3 +377,59 @@ def test_write_result_as_response_serializes_written_at_as_iso_string() -> None:
 
     assert response["written_at"] == _FIXED_TIME.isoformat()
     assert isinstance(response["written_at"], str)
+
+
+# ---------------------------------------------------------------------------
+# Secret rejection & default trust frontmatter
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "payload,expected_kind",
+    [
+        ("token=" + "AKIA" + "0" * 16, "aws_access_key"),
+        ("token=" + "ghp_" + "a" * 36, "github_classic_pat"),
+        ("token=" + "github_pat_" + "b" * 24, "github_fine_grained_pat"),
+        ("token=" + "sk-" + "proj-" + "c" * 24, "api_secret_key"),
+        ("token=" + "AIza" + "d" * 35, "google_api_key"),
+        ("-----BEGIN " + "RSA PRIVATE KEY-----\nbody", "private_key_pem"),
+    ],
+)
+def test_create_and_update_reject_secret_shapes_without_echoing(
+    vault_root: Path, payload: str, expected_kind: str
+) -> None:
+    service = _service(vault_root)
+    with pytest.raises(ToolExecutionError) as exc_info:
+        service.create("Memory/leaked.md", f"# Note\n{payload}\n")
+    assert exc_info.value.error.code is ErrorCode.ERR_GUARDRAIL_VIOLATION
+    assert exc_info.value.error.details["secret_type"] == expected_kind
+    assert payload not in exc_info.value.error.message
+    assert not (vault_root / "Memory" / "leaked.md").exists()
+
+    existing = _existing_memory_file(vault_root, "safe.md", "# Safe\n")
+    with pytest.raises(ToolExecutionError) as upd_exc:
+        service.update("Memory/safe.md", f"# Updated\n{payload}\n")
+    assert upd_exc.value.error.code is ErrorCode.ERR_GUARDRAIL_VIOLATION
+    assert existing.read_text(encoding="utf-8") == "# Safe\n"
+
+
+def test_create_defaults_trust_unreviewed_on_frontmatter_notes(
+    vault_root: Path,
+) -> None:
+    service = _service(vault_root)
+    raw = "---\ntitle: Decision\nstatus: active\n---\n# Decision\nBody\n"
+    result = service.create("Memory/decision.md", raw)
+
+    written = (vault_root / "Memory" / "decision.md").read_text(encoding="utf-8")
+    assert written == (
+        "---\ntitle: Decision\nstatus: active\ntrust: unreviewed\n---\n# Decision\nBody\n"
+    )
+    assert result.content_hash == hashlib.sha256(written.encode("utf-8")).hexdigest()
+
+
+def test_create_preserves_explicit_trust_frontmatter(vault_root: Path) -> None:
+    service = _service(vault_root)
+    raw = "---\ntitle: Reviewed\ntrust: verified\n---\n# Reviewed\n"
+    service.create("Memory/reviewed.md", raw)
+
+    assert (vault_root / "Memory" / "reviewed.md").read_text(encoding="utf-8") == raw

@@ -424,3 +424,49 @@ def test_read_note_hash_round_trips_through_update_for_crlf_file(vault: Path) ->
 
     assert result["operation"] == "update"
     assert target.read_text(encoding="utf-8") == "# Replaced"
+
+
+def test_write_memory_and_write_note_reject_secrets_and_stamp_trust_default(
+    vault: Path,
+) -> None:
+    secret_payload = "key=" + "sk-" + "proj-" + "z" * 24
+    for tool, rel_path in (
+        ("write_memory", "Memory/secret.md"),
+        ("write_note", "wiki/secret.md"),
+    ):
+        with pytest.raises(ToolError) as exc_info:
+            _call(
+                tool,
+                {
+                    "project": "sample",
+                    "file_path": rel_path,
+                    "content": f"---\ntitle: Bad\n---\n{secret_payload}\n",
+                },
+            )
+        assert ErrorCode.ERR_GUARDRAIL_VIOLATION.value in str(exc_info.value)
+        assert secret_payload not in str(exc_info.value)
+        assert not (vault / rel_path).exists()
+
+    _call(
+        "write_memory",
+        {
+            "project": "sample",
+            "file_path": "Memory/unreviewed.md",
+            "content": "---\ntitle: Draft\n---\nBody\n",
+        },
+    )
+    assert "trust: unreviewed" in (vault / "Memory" / "unreviewed.md").read_text(
+        encoding="utf-8"
+    )
+
+    _call(
+        "write_note",
+        {
+            "project": "sample",
+            "file_path": "wiki/unreviewed-note.md",
+            "content": "---\ntitle: Wiki Draft\n---\nBody\n",
+        },
+    )
+    assert "trust: unreviewed" in (vault / "wiki" / "unreviewed-note.md").read_text(
+        encoding="utf-8"
+    )
